@@ -29,8 +29,8 @@
 - 임대 공고 조회: SH(서울), GH(경기), IH(인천), BMC(부산)
 - 공고 상세 확인 및 첨부파일 인앱뷰어
 - 공고 저장/삭제(즐겨찾기) 기능
-- 저장된 공고 업데이트 시 푸시 알림
-- Firebase 기반 회원 로그인/탈퇴 기능
+- 알림을 허용한 기기에서 SH·GH 신규 공고 푸시 수신
+- Firebase Auth 이메일·비밀번호 로그인 및 회원 탈퇴
 
 ## ⏱️ 개발 기간
 
@@ -45,15 +45,15 @@
 
 | 항목        | 내용                                                |
 | ----------- | --------------------------------------------------- |
-| 프레임워크  | Flutter 3.29.2                                      |
-| 언어        | Dart 3.7.2                                          |
+| 프레임워크  | Flutter 3.32.5                                      |
+| 언어        | Dart SDK 제약 `^3.7.2`                                          |
 | 아키텍처    | MVVM + Riverpod                                     |
 | 라우팅      | go_router                                           |
 | 네트워크    | dio                                                 |
 | 상태 관리   | Riverpod                                            |
 | 인증        | Firebase Auth                                       |
 | 푸시 알림   | Firebase Cloud Messaging (FCM)                      |
-| 인증/보안   | Firebase Auth, Google Secret Manager, Remote Config |
+| 인증/보안   | Firebase Auth, Remote Config, Secure Storage |
 | 로컬 저장소 | flutter_secure_storage, shared_preferences          |
 | 기타        | webview_flutter, intl, shimmer                      |
 
@@ -61,6 +61,11 @@
 
 ```bash
 imdaesomun/
+├─ android/                # Gradle, local·prod 제품 버전
+├─ ios/                    # Xcode 프로젝트, Runner·prod 스킴, UIScene
+├─ scripts/build-release.sh # 서명된 운영 빌드 생성
+├─ test/                   # API 키, 첫 실행, 문서 뷰어 테스트
+├─ docment/                # 모바일 기능, API, 개인정보 안내
 ├─ lib/                    # 애플리케이션 Dart 소스
 │  ├─ main.dart            # 앱 엔트리
 │  └─ src/
@@ -115,7 +120,7 @@ UI(Page) → ViewModel(Provider) → Repository → Remote Source(Dio/Firebase) 
 - 예외 처리: exception_helper 통해 표준화 후 UI 노출 (토스트/다이얼로그)
 - 테마: app_theme.dart 단일 진입, 색상·텍스트·사이즈 분리 관리
 
-## 모바일 운영 빌드
+## 개발 환경과 빌드
 
 Flutter 3.32.5 기준으로 Android SDK 36과 NDK 27.0.12077973을 사용합니다. iOS 빌드에는 macOS, Xcode, CocoaPods와 배포 서명이 필요합니다. 버전명과 빌드 번호는 두 플랫폼 모두 `pubspec.yaml`의 `version`에서 가져옵니다.
 
@@ -126,6 +131,22 @@ Flutter 3.32.5 기준으로 Android SDK 36과 NDK 27.0.12077973을 사용합니�
 - Android 배포용 `android/key.properties`에 `storeFile`, `storePassword`, `keyAlias`, `keyPassword`를 설정합니다. 상대 키 경로는 `android/app/` 기준입니다.
 - iOS는 Xcode에서 Runner의 서명 팀과 App Store 배포 프로파일을 확인합니다.
 
+### 개발 실행
+
+프로젝트 루트에서 `flutter pub get`을 실행한 뒤 대상 기기를 선택합니다. 로컬 API를 사용하려면 실행 전 `.env`의 `API_URL`을 기기에서 접근할 수 있는 주소로 설정하세요.
+
+| 대상 | 명령 | 환경 파일 |
+| --- | --- | --- |
+| Android 개발 | `flutter run -d <기기ID> --flavor local` | `.env` |
+| iOS 개발 | `flutter run -d <기기ID>` (Runner) | `.env` |
+| 양쪽 운영 환경 확인 | `flutter run -d <기기ID> --flavor prod` | `.env.prod` |
+
+[앱 진입점](lib/main.dart)은 네이티브 환경 값이 `local`일 때만 `.env`를 선택합니다. 환경 채널 호출이 실패하면 운영 설정을 사용하므로 로컬 테스트 전에 연결 대상을 확인하세요.
+
+### 운영 빌드
+
+Android는 최소 API 24, 컴파일·타깃 API 36을 사용합니다. iOS는 15.0 이상에서 UIScene으로 실행합니다. [빌드 스크립트](scripts/build-release.sh)는 두 플랫폼 모두 `prod`로 빌드합니다.
+
 | 실행 명령 | 운영 산출물 |
 | --- | --- |
 | `./scripts/build-release.sh android` | `artifacts/imdaesomun.aab` |
@@ -133,6 +154,10 @@ Flutter 3.32.5 기준으로 Android SDK 36과 NDK 27.0.12077973을 사용합니�
 | `./scripts/build-release.sh all` | Android, iOS 순서로 두 파일 생성 |
 
 각 플랫폼의 빌드에 성공하면 해당 파일을 교체합니다. 실패한 플랫폼은 이전 파일이 남을 수 있으므로 종료 상태를 확인하세요. 스크립트는 스토어에 업로드하지 않습니다. 산출물과 서명 파일은 Git에서 제외됩니다.
+
+### 변경 후 확인
+
+프로젝트 루트에서 `flutter test`를 실행합니다. [인증 테스트](test/api_key_interceptor_test.dart)는 첫 키 조회와 갱신을, [위젯 테스트](test/widget_test.dart)는 첫 실행 시 SH 공고 표시를, [뷰어 테스트](test/bmc_viewer_test.dart)는 BMC 문서 주소 처리를 검증합니다. 실제 기기 확인 항목은 [모바일 PRD](docment/PRD.md)에 있습니다.
 
 ## 📦 백엔드 및 인프라
 
@@ -146,7 +171,12 @@ Flutter 3.32.5 기준으로 Android SDK 36과 NDK 27.0.12077973을 사용합니�
 - [API 명세와 인증 규칙](docment/api_spec.md)
 - [공고 저장과 알림 정책](docment/PRD.md)
 
-서버 코드는 [별도 모노레포](https://github.com/gijang-jmj/imdaesomun-monorepo/tree/main/functions)에서 관리합니다. 서버 검증과 배포는 해당 저장소의 설정을 따릅니다.
+서버 코드는 [별도 모노레포](https://github.com/gijang-jmj/imdaesomun-monorepo/tree/main/functions)에서 관리합니다. 서버 변경·검증·배포에는 모노레포의 `functions/`와 루트 Firebase 설정을 사용합니다. 이 저장소의 `firebase/`는 과거 코드입니다.
+
+## 사용자 안내
+
+- [계정 삭제 안내](docment/account_deletion_notice.md)
+- [개인정보 처리방침](docment/privacy_policy.md)
 
 ## 📬 문의
 
