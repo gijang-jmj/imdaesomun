@@ -1,30 +1,85 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:imdaesomun/main.dart';
+import 'package:imdaesomun/src/core/providers/dio_provider.dart';
+import 'package:imdaesomun/src/core/services/dio_service.dart';
+import 'package:imdaesomun/src/ui/pages/home/widgets/notice_card.dart';
+import 'package:imdaesomun/src/ui/pages/home/widgets/sh_section.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets(
+    'first launch authenticates both requests and displays SH notices',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.invalid'));
+      addTearDown(() => dio.close());
+      String? stored;
+      final paths = <String>[];
+      dio.interceptors.add(
+        ApiKeyInterceptor(
+          dio,
+          read: () async => stored,
+          write: (key) async {
+            stored = key;
+          },
+          fetch: () async => 'test-key',
+        ),
+      );
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (request, handler) {
+            if (request.headers['x-imdaesomun-api-key'] != 'test-key') {
+              handler.reject(DioException(requestOptions: request));
+              return;
+            }
+            paths.add(request.path);
+            handler.resolve(
+              Response<dynamic>(
+                requestOptions: request,
+                statusCode: 200,
+                data:
+                    request.path == '/getLatestScrapeTs'
+                        ? <String, dynamic>{'sh': '1'}
+                        : [
+                          <String, dynamic>{
+                            'id': 'sh-1',
+                            'seq': '1',
+                            'no': 1,
+                            'title': '서울 임대주택 모집',
+                            'department': '주택공급부',
+                            'regDate': 1752246000000,
+                            'hits': 10,
+                            'corporation': 'sh',
+                            'files': [],
+                            'contents': [],
+                            'link': 'https://example.invalid/1',
+                          },
+                        ],
+              ),
+            );
+          },
+        ),
+      );
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
-  });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [dioProvider.overrideWithValue(dio)],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(child: ShSection(index: 0)),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(paths, ['/getLatestScrapeTs', '/getShNotices']);
+      expect(
+        tester.widget<NoticeCard>(find.byType(NoticeCard)).title,
+        '서울 임대주택 모집',
+      );
+      expect(find.text('공고 불러오기에 실패했어요'), findsNothing);
+    },
+  );
 }
