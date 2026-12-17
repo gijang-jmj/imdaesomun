@@ -115,16 +115,38 @@ UI(Page) → ViewModel(Provider) → Repository → Remote Source(Dio/Firebase) 
 - 예외 처리: exception_helper 통해 표준화 후 UI 노출 (토스트/다이얼로그)
 - 테마: app_theme.dart 단일 진입, 색상·텍스트·사이즈 분리 관리
 
+## 모바일 운영 빌드
+
+Flutter 3.32.5 기준으로 Android SDK 36과 NDK 27.0.12077973을 사용합니다. iOS 빌드에는 macOS, Xcode, CocoaPods와 배포 서명이 필요합니다. 버전명과 빌드 번호는 두 플랫폼 모두 `pubspec.yaml`의 `version`에서 가져옵니다.
+
+빌드 전에 다음 파일을 로컬에 준비합니다.
+
+- `.env`, `.env.prod`에 환경별 `ENV`와 `API_URL`을 지정합니다. 앱에 포함되므로 비밀 키를 넣지 마세요.
+- FlutterFire 설정 파일 `lib/firebase_options.dart`와 대상 플랫폼의 `android/app/google-services.json`, `ios/Runner/GoogleService-Info.plist`를 준비합니다.
+- Android 배포용 `android/key.properties`에 `storeFile`, `storePassword`, `keyAlias`, `keyPassword`를 설정합니다. 상대 키 경로는 `android/app/` 기준입니다.
+- iOS는 Xcode에서 Runner의 서명 팀과 App Store 배포 프로파일을 확인합니다.
+
+| 실행 명령 | 운영 산출물 |
+| --- | --- |
+| `./scripts/build-release.sh android` | `artifacts/imdaesomun.aab` |
+| `./scripts/build-release.sh ios` | `artifacts/imdaesomun.ipa` |
+| `./scripts/build-release.sh all` | Android, iOS 순서로 두 파일 생성 |
+
+각 플랫폼의 빌드에 성공하면 해당 파일을 교체합니다. 실패한 플랫폼은 이전 파일이 남을 수 있으므로 종료 상태를 확인하세요. 스크립트는 스토어에 업로드하지 않습니다. 산출물과 서명 파일은 Git에서 제외됩니다.
+
 ## 📦 백엔드 및 인프라
 
-- Firebase Functions
+- Firebase Functions (Node.js 22)
 - Google Cloud Scheduler (공고 크롤링 크론)
 - Google Secret Manager 키 관리
 - Firestore 보안 규칙 적용
 
 ## 📡 API 개요 (Firebase Functions)
 
-- https://github.com/gijang-jmj/imdaesomun-monorepo/blob/main/documents/API_SPEC.md
+- [API 명세와 인증 규칙](docment/api_spec.md)
+- [공고 저장과 알림 정책](docment/PRD.md)
+
+서버 코드는 [별도 모노레포](https://github.com/gijang-jmj/imdaesomun-monorepo/tree/main/functions)에서 관리합니다. 서버 검증과 배포는 해당 저장소의 설정을 따릅니다.
 
 ## 📬 문의
 
