@@ -199,21 +199,21 @@ lib
 
 ## 5. 🗃️ Firestore 구조
 
-### sh, gh (공고)
+### sh, gh, bmc, ih (공고)
 
-SH, GH 임대공고는 각각 `/sh/{noticeId}`, `/gh/{noticeId}` 컬렉션에 저장됩니다.
+공고는 공사별 컬렉션에 저장합니다. BMC는 새 게시판의 `dataSid` 앞에 `bmc`를 붙여 문서 ID를 만듭니다. 기존 문서는 삭제하지 않습니다.
 
 ```
-/sh/{noticeId} 또는 /gh/{noticeId}
+/{corporation}/{noticeId}
   - id: string           // 공고 ID (예: sh287910, gh63563)
   - seq: string          // 원본 사이트의 공고 번호
   - no: number           // 게시판 번호(목록상 번호)
   - title: string        // 공고 제목
   - department: string   // 담당 부서명
-  - regDate: timestamp   // 등록일 (Firestore Timestamp)
+  - regDate: number      // 등록일 (UTC 자정 기준 Unix 밀리초)
   - hits: number         // 조회수
-  - corporation: "sh" | "gh" // 공사 구분
-  - createdAt: timestamp // 생성일 (Firestore serverTimestamp)
+  - corporation: "sh" | "gh" | "bmc" | "ih" // 공사 구분
+  - createdAt: timestamp // 마지막 수집 시각 (Firestore serverTimestamp)
   - files: array         // 첨부파일 목록 [{ fileName, fileLink, ... }]
   - contents: array      // 상세 본문 내용 (문단별 배열)
   - link: string         // 원본 상세 페이지 링크
@@ -221,7 +221,7 @@ SH, GH 임대공고는 각각 `/sh/{noticeId}`, `/gh/{noticeId}` 컬렉션에 �
 
 ### log (크롤링 로그)
 
-SH, GH 크롤링 작업의 실행 로그는 각각 `/log/sh`, `/log/gh` 문서에 저장됩니다.
+공사별 마지막 수집 성공 시각을 `/log/{corp}`에 기록합니다.
 
 ```
 /log/{corp}
@@ -250,7 +250,7 @@ FCM 토큰 정보는 `/fcm/{token}` 문서에 저장됩니다.
 /save/{userId_noticeId}
   - userId: string         // 사용자 ID
   - noticeId: string       // 공고 ID
-  - corporation: "sh" | "gh" // 공사 구분
+  - corporation: "sh" | "gh" | "bmc" | "ih" // 공사 구분
   - createdAt: timestamp   // 저장 시각 (Firestore serverTimestamp)
 ```
 
@@ -258,12 +258,11 @@ FCM 토큰 정보는 `/fcm/{token}` 문서에 저장됩니다.
 
 ### 크롤링 함수
 
-1. Google Cloud Scheduler가 30분마다 HTTP POST로 scrapeNotices 함수를 호출
-2. scrapeNotices 함수에서 SH, GH 공사별 공고 목록을 각각 크롤링 (scrapeShNotices, scrapeGhNotices)
-3. 각 공고별로 Firestore에 저장 (신규 공고만 별도 분류)
-4. 신규 공고가 있으면 FCM 전체 푸시 발송 (sendFcmToAllLogic)
-5. 크롤링/저장 로그를 Firestore log 컬렉션에 기록
-6. 응답: 신규 SH/GH 공고 개수 반환
+1. Google Cloud Scheduler가 `scrapeNotices`를 POST로 호출한다. 실제 실행 시간은 Scheduler 설정을 따른다.
+2. SH·GH·BMC·IH 목록과 상세를 기관별로 수집한다. BMC는 목록의 `dataSid`를 사용하고 본문과 첨부파일을 상세 페이지에서 추출한다.
+3. 기관별로 공고와 성공 시각을 같은 Firestore 트랜잭션에 저장한다. 실패한 기관의 기존 데이터와 성공 시각은 유지한다.
+4. 기존 정책에 따라 SH·GH 신규 공고만 푸시를 허용한 기기에 발송한다. BMC 게시판 이관으로 바뀐 ID는 알림을 발생시키지 않는다.
+5. 일부 기관만 실패하면 성공한 기관의 결과와 `failedCorporations`를 반환한다. 모든 기관이 실패하면 HTTP 500을 반환한다.
 
 ## 7. 🔗 API 명세
 
@@ -272,11 +271,11 @@ FCM 토큰 정보는 `/fcm/{token}` 문서에 저장됩니다.
 ## 8. 🧪 보안 사항
 
 1. **API Key 관리**
-   - 모든 서버 API는 Google Secret Manager에 저장된 API Key로 보호됨.
-   - 서버 함수(`index.js`)는 매 요청마다 헤더의 API Key(`x-imdaesomun-api-key`)를 검증.
+   - 모바일 앱의 API Key는 Google Secret Manager에 저장된 값과 대조한다.
+   - 서버 함수는 모바일 API Key 또는 웹 Firebase App Check 검증이 성공한 뒤에만 요청을 처리한다.
 
 2. **클라이언트 키 수신 및 저장**
-   - 클라이언트(Flutter)는 Firebase Remote Config에서 API Key를 받아옴.
+   - Flutter 앱은 저장된 키가 없으면 첫 API 요청 전에 Firebase Remote Config에서 `imdaesomun_api_key`를 조회한다. 동시에 시작된 요청은 한 번의 조회 결과를 공유한다.
    - 받은 키는 `flutter_secure_storage`에 안전하게 저장 및 관리됨.
    - 관련 코드: `ApiKeyInterceptor` (`dio_service.dart`)
 
@@ -285,8 +284,9 @@ FCM 토큰 정보는 `/fcm/{token}` 문서에 저장됩니다.
    - Firebase Remote Config의 API Key 값도 즉시 갱신.
 
 4. **자동 키 갱신 로직**
-   - 서버에서 키가 변경되어 401(Unauthorized) 응답이 발생하면,
-   - 클라이언트의 `ApiKeyInterceptor`가 Remote Config에서 새 키를 받아와 저장 후, 요청을 자동 재시도함.
+   - 서버는 인증 정보가 없거나 모바일 키가 틀리면 401을 반환한다. 기존 앱은 이 응답으로 최초 키 조회를 시작한다.
+   - `ApiKeyInterceptor`는 401 또는 기존 서버의 인증 정보 누락 403을 받으면 키를 갱신한다. 새 키가 비어 있지 않고 거절된 키와 다를 때만 한 번 재시도한다.
+   - 키가 비어 있거나 조회가 실패하면 인증 없이 요청하지 않는다. 그 밖의 403은 재시도하지 않는다.
 
 5. **보안 흐름 요약**
    - 키 노출 시: Secret Manager에서 키 폐기 및 신규 발급 → Remote Config 업데이트 → 클라이언트 자동 갱신 및 재시도

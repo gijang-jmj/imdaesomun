@@ -44,12 +44,28 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Exclude public repository files 
-/android/
-/ios/
 firebase_options.dart
 firebase.json
 
 # ENV
 .env
 .env.*
+
+# Local platform configuration, signing and release output
+/artifacts/
+/ios/build/
+/android/build/
+/android/app/build/
+google-services*.json
+GoogleService-Info*.plist
+*.mobileprovision
+*.p12
+*.p8
+*.pem
+*.jks
+*.keystore
+*.ipa
+*.aab
+*.apk
+*serviceAccount*.json
+*firebase-adminsdk*.json
