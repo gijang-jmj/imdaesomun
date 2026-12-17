@@ -13,7 +13,7 @@ final dioProvider = Provider<Dio>((ref) {
     ),
   );
 
-  dio.interceptors.add(ApiKeyInterceptor());
+  dio.interceptors.add(ApiKeyInterceptor(dio));
 
   return dio;
 });
