@@ -7,15 +7,15 @@
 * 여러 공사의 임대주택 공고 정보를 간편하게 확인하고, 공고 저장 및 푸시 알림 기능을 제공하는 **모바일 애플리케이션**
 
 * 지원 목록:
-  * 서울주택공사(SH)
-  * 경기주택공사(GH)
+  * 서울(SH)
+  * 경기(GH)
   * 인천도시공사(IH)
   * 부산도시공사(BMC)
 
 ### 1.2 플랫폼
 
-- 안드로이드 모바일 어플리케이션 앱
-- IOS 모바일 어플리케이션 앱
+- Android 7.0 이상(최소 API 24, 타깃 API 36)
+- iOS 15.0 이상(UIScene)
 
 ### 1.3 주요 사용자
 
@@ -40,13 +40,13 @@
 
 ### 3.1 임대공고 크롤링
 
-* **조건**: 30분마다 실행
+* **조건**: Google Cloud Scheduler에 설정된 일정에 따라 실행
 * **대상**: 공사 별 임대공고 목록 페이지
 * **저장 항목**: 제목, 부서, 등록일, 조회수
 * **표시 항목**: -
 * **기능**:
   * 공사 별 임대공고 리스트, 상세 페이지 크롤링 및 저장
-  * 새로운 임대공고 발생 시 푸시 알림
+  * SH·GH 신규 공고만 알림 수신에 동의한 기기로 전송
 * **구현 방식**:
   * Firebase Cloud Functions - 관련 API
   * Firebase Firestore - 데이터 관리
@@ -60,7 +60,7 @@
 * **저장 항목**: -
 * **표시 항목**: 임대공고 리스트, 순서 변경 버튼
 * **기능**:
-  * 공사 별 임대공고 리스팅
+  * 공사별 최근 수집 공고 최대 10건을 게시판 번호 내림차순으로 표시
   * 임대공고 별 제목, 부서, 등록일, 조회수
   * 공사 리스트 순서 변경
 * **구현 방식**
@@ -84,16 +84,20 @@
   * Firebase Cloud Functions - 관련 API
   * Firebase Firestore - 데이터 관리
 
+#### 부산도시공사 문서 미리보기
+
+[뷰어 주소 처리 코드](../lib/src/core/services/bmc_viewer.dart)는 BMC 변환 링크를 열 때마다 HTTPS로 새 미리보기 주소를 조회한다. 앱 API 키를 전달하지 않는다. 변환 응답은 BMC 호스트의 `/skin/doc.html` 경로에 `fn`과 `rs`가 모두 있어야 한다. 기존 BMC 뷰어 링크도 HTTPS로 연다. [문서 뷰어](../lib/src/ui/pages/webview/document_viewer.dart)는 로드 실패 시 오류와 다시 시도 버튼을 표시한다.
+
 ### 3.4 임대공고 저장 리스트
 
-* **조건**: 저장됨 페이지 접속 시 
-* **대상**: 모든 사용자
+* **조건**: 저장됨 페이지 접속 시
+* **대상**: 로그인 사용자. 비로그인 상태에서는 로그인 안내를 표시한다.
 * **저장 항목**: -
 * **표시 항목**: 저장된 공고 리스트, 공사 필터
 * **기능**:
   * 저장된 공고 리스트 출력
-  * 전체 / SH / GH 필터
-  * 인피니티 스크롤
+  * 전체 / SH / GH / IH / BMC 필터
+  * 10건씩 추가 조회
 * **구현 방식**
   * Flutter - 데이터 출력
   * Firebase Cloud Functions - 관련 API
@@ -102,7 +106,7 @@
 ### 3.5 사용자 관리
 
 * **조건**: 내정보 페이지 접속 시
-* **대상**: 로그인 사용자
+* **대상**: 모든 사용자. 계정 변경과 탈퇴는 로그인 후 이용한다.
 * **저장 항목**: -
 * **표시 항목**: -
 * **기능**:
@@ -121,8 +125,8 @@
 
 ### 4.1 주요 프론트엔드 스펙
 
-- Flutter 3.29.2
-- Dart 3.7.2
+- Flutter 3.32.5 빌드 기준
+- Dart SDK 제약 `^3.7.2`
 - Riverpod (상태 관리)
 - MVVM (Model-View-ViewModel)
 - Firebase 연동 (Auth, Firestore, Remote Config, Messaging)
@@ -132,8 +136,9 @@
 ### 4.2 디렉토리
 
 ```bash
-firebase
-├──  functions                   # API (Firebase Functions)
+android/                        # Android 빌드 및 환경 채널
+ios/                            # Xcode 스킴과 UIScene
+scripts/build-release.sh        # 운영 산출물 생성
 lib
 ├── main.dart                    # 앱 엔트리 포인트
 └── src
@@ -238,7 +243,7 @@ FCM 토큰 정보는 `/fcm/{token}` 문서에 저장됩니다.
   - token: string         // FCM 토큰 (문서 ID)
   - userId: string|null   // 사용자 ID (옵션)
   - device: string|null   // 디바이스 정보 (옵션)
-  - allowed: boolean      // 푸시 알림 허용 여부 (최초 등록 시 false, 사용자가 허용 시 true)
+  - allowed: boolean      // 푸시 알림 허용 여부 (최초 등록 시 미지정하면 false)
   - createdAt: timestamp  // 등록/갱신 시각 (Firestore serverTimestamp)
 ```
 
@@ -266,38 +271,28 @@ FCM 토큰 정보는 `/fcm/{token}` 문서에 저장됩니다.
 
 ## 7. 🔗 API 명세
 
-- API 목록은 [api_spec.md](https://github.com/gijang-jmj/imdaesomun/blob/main/docment/api_spec.md) 참조
+- API 목록은 [api_spec.md](api_spec.md) 참조
 
-## 8. 🧪 보안 사항
+## 8. 앱 인증과 장애 확인
 
-1. **API Key 관리**
-   - 모바일 앱의 API Key는 Google Secret Manager에 저장된 값과 대조한다.
-   - 서버 함수는 모바일 API Key 또는 웹 Firebase App Check 검증이 성공한 뒤에만 요청을 처리한다.
+1. [Dio 인터셉터](../lib/src/core/services/dio_service.dart)가 첫 API 요청 전에 `flutter_secure_storage`에 저장한 값을 확인한다. 값이 없으면 Remote Config의 `imdaesomun_api_key`를 가져온다. 동시에 시작한 요청은 한 번의 조회 결과를 공유한다.
+2. 앱은 `x-imdaesomun-api-key` 헤더를 보낸다. 서버는 Secret Manager의 `IMDAESOMUN_API_KEY`와 대조한다. 앱에 전달되는 값이므로 관리자 권한 확인에는 별도의 인증이 필요하다.
+3. 인증 거부 시 [갱신 조건](api_spec.md)에 맞는 경우에만 새 키로 한 번 재시도한다. 일반 403이나 같은 키로 반복 요청하지 않는다.
 
-2. **클라이언트 키 수신 및 저장**
-   - Flutter 앱은 저장된 키가 없으면 첫 API 요청 전에 Firebase Remote Config에서 `imdaesomun_api_key`를 조회한다. 동시에 시작된 요청은 한 번의 조회 결과를 공유한다.
-   - 받은 키는 `flutter_secure_storage`에 안전하게 저장 및 관리됨.
-   - 관련 코드: `ApiKeyInterceptor` (`dio_service.dart`)
+| 증상 | 확인할 항목 |
+| --- | --- |
+| 첫 실행에서 여러 기관의 목록이 모두 실패 | 선택한 환경의 `API_URL`, Firebase 앱 설정, Remote Config 조회 성공 여부와 게시 상태를 확인한다. |
+| 웹은 정상이고 앱만 401을 반환 | 웹은 App Check를 사용할 수 있다. Remote Config와 배포된 함수가 참조하는 Secret Manager 버전이 일치하는지 확인한다. 키 원문은 로그나 이슈에 남기지 않는다. |
+| 일부 기관의 공고만 오래됨 | `getLatestScrapeTs`의 기관별 시각과 수집 결과의 `failedCorporations`를 확인한다. |
+| 공고는 열리지만 BMC 첨부파일만 실패 | 변환 주소와 뷰어 경로, 필수 매개변수를 확인한다. 앱 인증 헤더는 BMC에 보내지 않는다. |
 
-3. **API Key 갱신 및 노출 대응**
-   - 키가 노출되거나 변경 필요 시, Google Secret Manager에서 키를 폐기 및 신규 발급.
-   - Firebase Remote Config의 API Key 값도 즉시 갱신.
+## 9. 배포 전 기기 확인
 
-4. **자동 키 갱신 로직**
-   - 서버는 인증 정보가 없거나 모바일 키가 틀리면 401을 반환한다. 기존 앱은 이 응답으로 최초 키 조회를 시작한다.
-   - `ApiKeyInterceptor`는 401 또는 기존 서버의 인증 정보 누락 403을 받으면 키를 갱신한다. 새 키가 비어 있지 않고 거절된 키와 다를 때만 한 번 재시도한다.
-   - 키가 비어 있거나 조회가 실패하면 인증 없이 요청하지 않는다. 그 밖의 403은 재시도하지 않는다.
+| 확인할 동작 | 기대 결과 |
+| --- | --- |
+| iOS와 Android에서 앱을 처음 실행 | 첫 화면에서 공고가 표시되고 키 없이 API를 호출하지 않는다. |
+| BMC 공고의 미리보기 지원 첨부파일 선택 | 문서가 표시된다. 네트워크 오류가 발생하면 연결 복구 후 다시 시도할 수 있다. |
+| 로그인 후 저장·필터 변경·삭제 | 저장함의 전체 수와 해당 공사 건수가 동작에 맞게 바뀐다. |
+| 알림 허용 후 앱 재실행 | 토큰 재등록만으로 기존 동의가 해제되지 않는다. |
 
-5. **보안 흐름 요약**
-   - 키 노출 시: Secret Manager에서 키 폐기 및 신규 발급 → Remote Config 업데이트 → 클라이언트 자동 갱신 및 재시도
-   - 키는 클라이언트에 직접 하드코딩하지 않으며, 항상 Remote Config와 Secure Storage를 통해 관리
-
-## ✅ 프로젝트 단계별 우선순위
-
-1. 임대공고 관련 기능
-2. 사용자 관리 기능
-3. 푸시 관련 기능
-4. 저장된 공고 관련 기능
-5. API 보안 및 앱 로그
-6. 테스트 완료 후 배포
-7. 앱 심사 및 출시
+[빌드 안내](../README.md)에 따라 운영 파일을 생성한 후 두 플랫폼의 버전명과 빌드 번호를 `pubspec.yaml`과 대조한다.
