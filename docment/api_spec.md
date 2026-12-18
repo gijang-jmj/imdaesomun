@@ -35,8 +35,9 @@ GET은 쿼리 매개변수, POST는 JSON 본문을 사용한다. 잘못된 요�
 * **엔드포인트**: `/scrapeNotices`
 * **메서드**: `POST`
 * **설명**:
-  * 전체 공사(SH, GH, BMC, IH)의 공고 크롤링
-  * SH·GH에서 신규 공고를 저장하면 알림을 허용한 기기에 FCM 발송
+  * 예약 및 수동 호출 모두 SH·GH·BMC를 수집한다. IH는 임시 제외하고 기존 공고와 마지막 성공 시각을 유지한다. `getIhNotices`는 계속 사용할 수 있다.
+  * 수집 대상 기관의 공고를 처음 저장하면 알림을 허용한 기기에 FCM을 발송한다. IH·BMC는 게시일이 2026-12-19 이상인 공고부터 적용한다.
+  * 제외 중에는 `newIhNotices`가 0이고 `skippedCorporations`에 `ih`가 포함된다. IH는 `failedCorporations`에 포함하지 않는다. 알림의 `data.noticeId`는 공고 상세 조회에 사용한다.
   * 기관별 실패를 격리한다. 일부 실패 시 HTTP 200으로 응답하며 `failedCorporations`에 실패한 기관 코드(예: `["bmc"]`)를 추가한다. 해당 기관의 신규 건수는 0이며 마지막 성공 시각은 유지한다. 전체 수집 실패 시 HTTP 500으로 응답한다.
 * **요청 바디**: 없음
 * **성공 응답** (`200`):
@@ -47,7 +48,8 @@ GET은 쿼리 매개변수, POST는 JSON 본문을 사용한다. 잘못된 요�
     "newShNotices": 1,
     "newGhNotices": 0,
     "newBmcNotices": 2,
-    "newIhNotices": 0
+    "newIhNotices": 0,
+    "skippedCorporations": ["ih"]
   }
   ```
 * **실패 응답** (`500`):
